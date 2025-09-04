@@ -196,10 +196,12 @@ func main() {
 	}
 
 	// CORS middleware: allow origins from the allowList
+	// NOTE: added X-Company-Id and X-Requested-With to AllowHeaders to match frontend requests
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     allowList,
+		AllowOriginFunc:  func(origin string) bool { return isOriginAllowed(origin, allowList) },
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-User-Email"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-User-Email", "X-Company-Id", "X-Requested-With"},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
@@ -217,7 +219,8 @@ func main() {
 			c.Header("Access-Control-Allow-Origin", allowedOrigin)
 		}
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, X-User-Email")
+		// include X-Company-Id and X-Requested-With here too
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, X-User-Email, X-Company-Id, X-Requested-With")
 		c.Header("Access-Control-Allow-Credentials", "true")
 		// no body for preflight
 		c.Status(http.StatusNoContent)
@@ -230,6 +233,8 @@ func main() {
 		if isOriginAllowed(origin, allowList) {
 			c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
 			c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
+			// also advertise allowed headers (helpful for some browsers/tools)
+			c.Writer.Header().Set("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, X-User-Email, X-Company-Id, X-Requested-With")
 		}
 		c.Next()
 	})
