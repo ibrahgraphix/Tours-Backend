@@ -13,6 +13,8 @@ import (
 	"go-backend/internal/repository"
 	"go-backend/internal/service"
 
+	"net/http"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -75,6 +77,20 @@ func tryLoadEnv() {
 
 	// nothing found — keep behavior of original code but be explicit in log
 	log.Println("No .env file loaded from searched locations (ok if environment variables are set externally).")
+}
+
+// isOriginAllowed checks if a given origin exists in the allow list.
+// Returns true if origin is non-empty and present in allowList.
+func isOriginAllowed(origin string, allowList []string) bool {
+	if origin == "" {
+		return false
+	}
+	for _, a := range allowList {
+		if a == origin {
+			return true
+		}
+	}
+	return false
 }
 
 func main() {
@@ -164,19 +180,59 @@ func main() {
 	// ===== Router setup =====
 	router := gin.Default()
 
+	// Read CLIENT_URL from env (recommended to set this on Leapcell to your Vercel URL)
 	allowedOrigin := os.Getenv("CLIENT_URL")
 	if allowedOrigin == "" {
 		allowedOrigin = "http://localhost:5173"
 	}
 
+	// Ensure the Vercel frontend origin is permitted as a fallback
+	vercelOrigin := "https://tourconnect-sepia.vercel.app"
+
+	// Build allow list (include allowedOrigin and vercelOrigin if different)
+	allowList := []string{allowedOrigin}
+	if allowedOrigin != vercelOrigin {
+		allowList = append(allowList, vercelOrigin)
+	}
+
+	// CORS middleware: allow origins from the allowList
 	router.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{allowedOrigin},
+		AllowOrigins:     allowList,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-User-Email"},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
+
+	// IMPORTANT: Some platforms (proxies/serverless) do not forward OPTIONS requests to your app.
+	// Add a catch-all OPTIONS handler that responds with appropriate CORS headers for preflight.
+	router.OPTIONS("/*path", func(c *gin.Context) {
+		origin := c.GetHeader("Origin")
+		// Only echo the origin if it's explicitly allowed
+		if isOriginAllowed(origin, allowList) {
+			c.Header("Access-Control-Allow-Origin", origin)
+		} else {
+			// fallback: explicitly set the primary allowed origin (helps some clients)
+			c.Header("Access-Control-Allow-Origin", allowedOrigin)
+		}
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, X-User-Email")
+		c.Header("Access-Control-Allow-Credentials", "true")
+		// no body for preflight
+		c.Status(http.StatusNoContent)
+	})
+
+	// Optional: Add a lightweight middleware to echo CORS headers on normal requests too
+	// This helps when proxies partially strip headers or for debugging in production
+	router.Use(func(c *gin.Context) {
+		origin := c.GetHeader("Origin")
+		if isOriginAllowed(origin, allowList) {
+			c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
+			c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
+		}
+		c.Next()
+	})
 
 	// Public routes
 	router.GET("/api/companies", companyHandler.ListCompanies)
@@ -242,14 +298,13 @@ func main() {
 	router.GET("/api/admin/dashboard", middleware.AuthMiddleware(dbService), middleware.RequireRoles("admin"), dashboardHandler.GetDashboard)
 
 	// Get PORT from environment (Render/Railway/Fly.io set this automatically)
-    port := os.Getenv("PORT")
-    if port == "" {
-      port = "3000" // fallback for local dev
-    }
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000" // fallback for local dev
+	}
 
-    fmt.Printf("All APIs running on :%s\n", port)
-    if err := router.Run(":" + port); err != nil {
-       log.Fatal("Failed to start server:", err)
-    }
-
+	fmt.Printf("All APIs running on :%s\n", port)
+	if err := router.Run(":" + port); err != nil {
+		log.Fatal("Failed to start server:", err)
+	}
 }
