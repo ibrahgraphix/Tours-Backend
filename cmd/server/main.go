@@ -258,8 +258,8 @@ func main() {
 		c.JSON(200, gin.H{"message": "pong"})
 	})
 
-	router.POST("/login", loginHandler.Login)
-	router.POST("/signup", signUpHandler.SignUp)
+	router.POST("/api/login", loginHandler.Login)
+	router.POST("/api/signup", signUpHandler.SignUp)
 
 	router.GET("/verify", authHandler.VerifyEmail)
 	router.POST("/verify-code", authHandler.VerifyCode)
