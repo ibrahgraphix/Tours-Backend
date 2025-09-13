@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"time"
@@ -19,7 +20,7 @@ func SendEmail(toEmail, subject, body string) error {
 
 	// Dev fallback: no key or no from configured -> log to stdout and return nil
 	if apiKey == "" || from == "" {
-		fmt.Printf("DEV SendEmail: to=%s\nSubject: %s\n\n%s\n\n", toEmail, subject, body)
+		log.Printf("DEV SendEmail: SENDGRID_API_KEY or SENDGRID_FROM_EMAIL missing. Printing to stdout instead.\nTo: %s\nSubject: %s\n\n%s\n\n", toEmail, subject, body)
 		return nil
 	}
 
@@ -47,6 +48,9 @@ func SendEmail(toEmail, subject, body string) error {
 		return fmt.Errorf("marshal sendgrid payload: %w", err)
 	}
 
+	// DEBUG: log masked request summary (do NOT log API key)
+	log.Printf("DEBUG: SendGrid request -> to=%s from=%s subject=%s payload_len=%d", toEmail, from, subject, len(data))
+
 	req, err := http.NewRequest("POST", "https://api.sendgrid.com/v3/mail/send", bytes.NewReader(data))
 	if err != nil {
 		return fmt.Errorf("create sendgrid request: %w", err)
@@ -57,11 +61,15 @@ func SendEmail(toEmail, subject, body string) error {
 	client := &http.Client{Timeout: 12 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		// network or transport error
 		return fmt.Errorf("sendgrid request error: %w", err)
 	}
 	defer resp.Body.Close()
 
 	respBody, _ := io.ReadAll(resp.Body)
+
+	// Log the full response to aid debugging in production logs
+	log.Printf("DEBUG: SendGrid response status=%d body=%s headers=%v", resp.StatusCode, string(respBody), resp.Header)
 
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		// success
@@ -69,7 +77,5 @@ func SendEmail(toEmail, subject, body string) error {
 	}
 
 	// Helpful error: include status + body (SendGrid often returns JSON explaining cause)
-	// If 401/403, this is usually invalid API key or insufficient permissions (or blocked).
-	// If 400, it might be sender not verified or bad payload.
 	return fmt.Errorf("sendgrid error: status=%d body=%s", resp.StatusCode, string(respBody))
 }

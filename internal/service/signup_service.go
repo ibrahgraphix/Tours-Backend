@@ -6,6 +6,7 @@ import (
 	"go-backend/internal/model"
 	"go-backend/internal/repository"
 	"go-backend/internal/util"
+	"os"
 )
 
 type SignUpService struct {
@@ -69,14 +70,27 @@ func (s *SignUpService) RegisterUser(req model.SignUpRequest) error {
 		return err
 	}
 
-	// send verification email with the 6-digit code (non-blocking)
-	emailBody := fmt.Sprintf(
-		"Your verification code is: %s\n\nEnter this code in the app to verify your account.\nIf you did not request this, ignore this email.",
-		verCode,
-	)
-	if err := util.SendEmail(req.Email, "Your verification code", emailBody); err != nil {
+	// Build verification link using VERIFICATION_URL_BASE (falls back to showing code)
+	verificationBase := os.Getenv("VERIFICATION_URL_BASE")
+	var verificationMessage string
+	if verificationBase != "" {
+		// include token query param so frontend can pick it and call backend verify if needed
+		verificationURL := fmt.Sprintf("%s?token=%s", verificationBase, verCode)
+		verificationMessage = fmt.Sprintf(
+			"Welcome to ToursConnect!\n\nYour verification code is: %s\n\nClick the link to verify your account:\n%s\n\nIf you did not request this, ignore this email.",
+			verCode, verificationURL,
+		)
+	} else {
+		verificationMessage = fmt.Sprintf(
+			"Your verification code is: %s\n\nEnter this code in the app to verify your account.\nIf you did not request this, ignore this email.",
+			verCode,
+		)
+	}
+
+	// send verification email with the 6-digit code (non-blocking for signup)
+	if err := util.SendEmail(req.Email, "Your verification code", verificationMessage); err != nil {
 		// Log failure but do not block signup - user still created; they can request resend.
-		// You likely have a logging mechanism; use fmt for brevity (or replace with your logger).
+		// Use fmt.Printf to ensure it shows up in simple server logs (Vercel).
 		fmt.Printf("Failed to send verification email to %s: %v\n", req.Email, err)
 	}
 
