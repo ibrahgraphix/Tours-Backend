@@ -244,7 +244,8 @@ func main() {
 
 	// Super-admin routes
 	sa := router.Group("/api/superadmin")
-	sa.Use(middleware.SuperAdminOnly())
+	// ---- FIX: ensure AuthMiddleware runs first so context keys (user_is_superadmin etc) are set ----
+	sa.Use(middleware.AuthMiddleware(dbService), middleware.SuperAdminOnly())
 	{
 		sa.GET("/users", saHandler.ListUsers)
 		sa.PUT("/users/:id/role", saHandler.UpdateUserRole)
