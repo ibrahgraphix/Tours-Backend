@@ -34,9 +34,10 @@ func (s *adminToursService) GetAllTours(companyID int) ([]model.Tour, error) {
 	return s.repo.GetAll(companyID)
 }
 
-// DeleteTour: delete image from Supabase (if present) then delete DB row
+// DeleteTour: atomically nullify related bookings' tour_id (so they are preserved),
+// delete the tour row, then attempt to delete image from Supabase (if present).
 func (s *adminToursService) DeleteTour(id int, companyID int) error {
-	// 1) fetch tour to know image_url
+	// 0) fetch tour to ensure it exists (and to know image URL)
 	tour, err := s.repo.GetByID(id, companyID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -45,20 +46,24 @@ func (s *adminToursService) DeleteTour(id int, companyID int) error {
 		return err
 	}
 
-	// 2) if an image exists, attempt to delete from Supabase
-	if tour.ImageURL != "" {
-		if err := s.deleteSupabaseObjectByURL(tour.ImageURL); err != nil {
-			// Log error and continue to attempt DB deletion (warning only)
-			fmt.Printf("warning: failed to delete image from supabase: %v\n", err)
-		}
-	}
-
-	// 3) delete DB record
-	if err := s.repo.Delete(id, companyID); err != nil {
+	// 1) Attempt atomic delete with nullify in DB transaction
+	nullifiedCount, err := s.repo.DeleteWithNullify(id, companyID)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return sql.ErrNoRows
 		}
-		return err
+		return fmt.Errorf("failed to delete tour with nullify: %w", err)
+	}
+
+	// Helpful debugging/logging — this will appear in server logs.
+	fmt.Printf("DeleteTour: tour id=%d deleted; bookings nullified=%d\n", id, nullifiedCount)
+
+	// 2) After DB commit, attempt to delete image from Supabase (best-effort)
+	if tour.ImageURL != "" {
+		if err := s.deleteSupabaseObjectByURL(tour.ImageURL); err != nil {
+			// Log error and continue — we don't rollback DB if Supabase deletion fails
+			fmt.Printf("warning: failed to delete image from supabase for tour %d: %v\n", id, err)
+		}
 	}
 
 	return nil

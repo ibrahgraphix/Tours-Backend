@@ -29,11 +29,12 @@ func NewAdminPaymentRepository(db *sql.DB) AdminPaymentRepository {
 }
 
 func (r *adminPaymentRepo) GetAll(companyID int) ([]model.Payment, error) {
+	// Prefer payment.tour_name, then booking.tour_name_snapshot, then tours.name
 	query := `
 	SELECT 
 		b.id AS booking_id,
 		b.full_name AS customer_name,
-		t.name AS tour_name,
+		COALESCE(p.tour_name, b.tour_name_snapshot, t.name) AS tour_name,
 		COALESCE(p.id, 0) AS id,
 		COALESCE(p.amount, 0) AS amount,
 		COALESCE(p.method, '') AS method,
@@ -45,7 +46,7 @@ func (r *adminPaymentRepo) GetAll(companyID int) ([]model.Payment, error) {
 		COALESCE(p.verified, false) AS verified,
 		COALESCE(p.created_at, b.created_at) AS date
 	FROM bookings b
-	INNER JOIN tours t ON t.id = b.tour_id
+	LEFT JOIN tours t ON t.id = b.tour_id
 	LEFT JOIN payments p ON p.booking_id = b.id
 	WHERE b.company_id = $1
 	ORDER BY date DESC
@@ -98,6 +99,9 @@ func (r *adminPaymentRepo) GetAll(companyID int) ([]model.Payment, error) {
 		}
 		if sqlTourName.Valid {
 			p.TourName = sqlTourName.String
+		} else {
+			// Leave empty; frontend will display fallback if you prefer
+			p.TourName = ""
 		}
 		if sqlAmount.Valid {
 			p.Amount = sqlAmount.Float64
@@ -169,12 +173,13 @@ func (r *adminPaymentRepo) UpdatePayment(id int, amount float64, method string, 
 }
 
 func (r *adminPaymentRepo) CreatePayment(bookingID int, amount float64, method string, companyID int) (int, error) {
-	// Verify booking belongs to company and fetch customer/tour details
-	var customerName, tourName string
+	// Verify booking belongs to company and fetch customer + snapshot tour name (if any)
+	var customerName sql.NullString
+	var tourName sql.NullString
 	err := r.DB.QueryRow(`
-		SELECT b.full_name, t.name
+		SELECT b.full_name, COALESCE(b.tour_name_snapshot, t.name)
 		FROM bookings b
-		INNER JOIN tours t ON t.id = b.tour_id
+		LEFT JOIN tours t ON t.id = b.tour_id
 		WHERE b.id = $1 AND b.company_id = $2
 		LIMIT 1
 	`, bookingID, companyID).Scan(&customerName, &tourName)
@@ -185,13 +190,22 @@ func (r *adminPaymentRepo) CreatePayment(bookingID int, amount float64, method s
 		return 0, err
 	}
 
+	customer := ""
+	tour := ""
+	if customerName.Valid {
+		customer = customerName.String
+	}
+	if tourName.Valid {
+		tour = tourName.String
+	}
+
 	now := time.Now()
 	status := "paid"
 	var id int
 	err = r.DB.QueryRow(
 		`INSERT INTO payments (booking_id, amount, method, status, verified, created_at, customer_name, tour_name)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-		bookingID, amount, method, status, false, now, customerName, tourName,
+		bookingID, amount, method, status, false, now, customer, tour,
 	).Scan(&id)
 	return id, err
 }

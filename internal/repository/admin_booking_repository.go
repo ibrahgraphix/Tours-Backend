@@ -22,18 +22,23 @@ func NewAdminBookingRepository(db *sql.DB) AdminBookingRepository {
 }
 
 func (r *adminBookingRepository) GetAll(companyID int) ([]model.AdminBooking, error) {
+	// Include bookings.tour_name_snapshot so we can show the original tour name.
+	// Also LEFT JOIN payments to fall back to payments.tour_name if both snapshot and tours.name are NULL.
 	query := `
 		SELECT 
 			b.id,
 			b.full_name,
 			b.email,
 			t.name AS tour_name,
+			b.tour_name_snapshot,
+			p.tour_name AS payment_tour_name,
 			t.date,
 			b.number_of_people,
 			b.status,
 			b.created_at
 		FROM bookings b
-		JOIN tours t ON b.tour_id = t.id
+		LEFT JOIN tours t ON b.tour_id = t.id
+		LEFT JOIN payments p ON p.booking_id = b.id
 		WHERE b.company_id = $1
 		ORDER BY b.created_at DESC
 	`
@@ -50,14 +55,16 @@ func (r *adminBookingRepository) GetAll(companyID int) ([]model.AdminBooking, er
 
 		// Use nullable types to avoid Scan errors when DB has NULLs
 		var (
-			sqlDate        sql.NullTime
-			sqlFullName    sql.NullString
-			sqlEmail       sql.NullString
-			sqlTourName    sql.NullString
-			sqlNumPeople   sql.NullInt64
-			sqlStatus      sql.NullString
-			sqlCreatedAt   sql.NullTime
-			sqlID          sql.NullInt64
+			sqlDate          sql.NullTime
+			sqlFullName      sql.NullString
+			sqlEmail         sql.NullString
+			sqlTourName      sql.NullString // from tours table (may be NULL if tour deleted)
+			sqlTourSnapshot  sql.NullString // snapshot stored on booking (may be NULL)
+			sqlPaymentTour   sql.NullString // tour name saved on payments (may be NULL)
+			sqlNumPeople     sql.NullInt64
+			sqlStatus        sql.NullString
+			sqlCreatedAt     sql.NullTime
+			sqlID            sql.NullInt64
 		)
 
 		if err := rows.Scan(
@@ -65,6 +72,8 @@ func (r *adminBookingRepository) GetAll(companyID int) ([]model.AdminBooking, er
 			&sqlFullName,
 			&sqlEmail,
 			&sqlTourName,
+			&sqlTourSnapshot,
+			&sqlPaymentTour,
 			&sqlDate,
 			&sqlNumPeople,
 			&sqlStatus,
@@ -82,9 +91,18 @@ func (r *adminBookingRepository) GetAll(companyID int) ([]model.AdminBooking, er
 		if sqlEmail.Valid {
 			bk.Email = sqlEmail.String
 		}
-		if sqlTourName.Valid {
+
+		// Prefer snapshot if available, otherwise use joined tour name, otherwise use payment's stored tour name.
+		if sqlTourSnapshot.Valid && sqlTourSnapshot.String != "" {
+			bk.TourName = sqlTourSnapshot.String
+		} else if sqlTourName.Valid && sqlTourName.String != "" {
 			bk.TourName = sqlTourName.String
+		} else if sqlPaymentTour.Valid && sqlPaymentTour.String != "" {
+			bk.TourName = sqlPaymentTour.String
+		} else {
+			bk.TourName = ""
 		}
+
 		if sqlDate.Valid {
 			bk.Date = sqlDate.Time
 		}
