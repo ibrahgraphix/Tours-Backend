@@ -10,14 +10,14 @@ import (
 var (
 	ErrAuthenticationFailed = errors.New("authentication failed") // email not found
 	ErrPasswordIncorrect    = errors.New("password incorrect")    // password wrong
-	ErrEmailNotVerified     = errors.New("email not verified")
+	// ErrEmailNotVerified removed because verification step was removed
 )
 
 type LoginService struct {
 	DBService *repository.DBService
 }
 
-// Login checks the user’s email and password and ensures verified.
+// Login checks the user’s email and password.
 func (s *LoginService) Login(email, password string) (*model.User, error) {
 	user, err := s.DBService.GetUserByEmail(email)
 	if err != nil {
@@ -27,10 +27,8 @@ func (s *LoginService) Login(email, password string) (*model.User, error) {
 		return nil, err
 	}
 
-	// ensure email verified
-	if !user.IsVerified {
-		return nil, ErrEmailNotVerified
-	}
+	// NOTE: previously we enforced email verification here.
+	// We removed that check so users created without OTP can log in immediately.
 
 	// Verify password using bcrypt
 	if err := util.VerifyPassword(user.Password, password); err != nil {

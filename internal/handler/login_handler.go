@@ -56,16 +56,6 @@ func (h *LoginHandler) Login(c *gin.Context) {
 				},
 			})
 			return
-		case service.ErrEmailNotVerified:
-			// constants for email not verified may not exist; use numeric code 102
-			c.JSON(http.StatusForbidden, gin.H{
-				"success": false,
-				"error": gin.H{
-					"Message":   "Please verify your email before logging in.",
-					"errorCode": 102,
-				},
-			})
-			return
 		default:
 			// Log the error server-side to find the root cause of 500s
 			fmt.Printf("LoginService error: %+v\n", err)
