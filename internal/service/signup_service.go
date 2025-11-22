@@ -2,11 +2,9 @@ package service
 
 import (
 	"errors"
-	"fmt"
 	"go-backend/internal/model"
 	"go-backend/internal/repository"
 	"go-backend/internal/util"
-	"os"
 )
 
 type SignUpService struct {
@@ -48,14 +46,12 @@ func (s *SignUpService) RegisterUser(req model.SignUpRequest) error {
 		Password:     hashedPassword,
 		MobileNumber: req.MobileNumber,
 		Role:         role,
-		IsVerified:   false,
+		// Since verification is removed, mark user verified immediately
+		IsVerified:   true,
+		// leave VerificationToken nil
 	}
 
-	// generate a 6-digit verification code and store it in verification_token (string column)
-	verCode := util.GenerateVerificationCode()
-	user.VerificationToken = &verCode
-
-	// company handling
+	// company handling (unchanged)
 	if req.CompanyID != nil {
 		user.CompanyID = req.CompanyID
 	} else if req.CompanyName != "" {
@@ -70,29 +66,6 @@ func (s *SignUpService) RegisterUser(req model.SignUpRequest) error {
 		return err
 	}
 
-	// Build verification link using VERIFICATION_URL_BASE (falls back to showing code)
-	verificationBase := os.Getenv("VERIFICATION_URL_BASE")
-	var verificationMessage string
-	if verificationBase != "" {
-		// include token query param so frontend can pick it and call backend verify if needed
-		verificationURL := fmt.Sprintf("%s?token=%s", verificationBase, verCode)
-		verificationMessage = fmt.Sprintf(
-			"Welcome to ToursConnect!\n\nYour verification code is: %s\n\nClick the link to verify your account:\n%s\n\nIf you did not request this, ignore this email.",
-			verCode, verificationURL,
-		)
-	} else {
-		verificationMessage = fmt.Sprintf(
-			"Your verification code is: %s\n\nEnter this code in the app to verify your account.\nIf you did not request this, ignore this email.",
-			verCode,
-		)
-	}
-
-	// send verification email with the 6-digit code (non-blocking for signup)
-	if err := util.SendEmail(req.Email, "Your verification code", verificationMessage); err != nil {
-		// Log failure but do not block signup - user still created; they can request resend.
-		// Use fmt.Printf to ensure it shows up in simple server logs (Vercel).
-		fmt.Printf("Failed to send verification email to %s: %v\n", req.Email, err)
-	}
-
+	// Do NOT send verification email. Signup completes immediately.
 	return nil
 }

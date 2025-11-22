@@ -50,6 +50,7 @@ func (s *SignUpDBService) CreateUser(user model.User) error {
 		role = "customer"
 	}
 
+	// NOTE: Ensure the values line up with the INSERT columns to avoid bugs.
 	query := `
         INSERT INTO users (
             first_name,
@@ -65,7 +66,7 @@ func (s *SignUpDBService) CreateUser(user model.User) error {
             refresh_token,
             created_at,
             updated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, $8, $9, $10, NOW(), NOW())
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
     `
 
 	var companyVal interface{}
@@ -75,6 +76,15 @@ func (s *SignUpDBService) CreateUser(user model.User) error {
 		companyVal = nil
 	}
 
+	// is_superadmin should come from user.IsSuperAdmin (default false) -> prevents accidental admin creation
+	isSuperAdmin := user.IsSuperAdmin
+	// is_verified comes from user.IsVerified (we set true when skipping verification)
+	isVerified := user.IsVerified
+	// verification token (nil when skipping verification)
+	verToken := user.VerificationToken
+	// refresh token (may be nil)
+	refreshToken := user.RefreshToken
+
 	_, err := s.DB.Exec(query,
 		user.FirstName,
 		user.LastName,
@@ -83,9 +93,10 @@ func (s *SignUpDBService) CreateUser(user model.User) error {
 		user.MobileNumber,
 		role,
 		companyVal,
-		user.IsVerified,
-		user.VerificationToken,
-		user.RefreshToken,
+		isSuperAdmin,
+		isVerified,
+		verToken,
+		refreshToken,
 	)
 	if err != nil {
 		if err == sql.ErrConnDone {

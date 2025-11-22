@@ -55,7 +55,7 @@ func (h *SignUpHandler) SignUp(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"message": "Account created. Please verify your email before logging in.",
+		"message": "Account created. You can now log in.",
 		"user_info": gin.H{
 			"email": req.Email,
 			"role":  req.Role,
