@@ -22,6 +22,7 @@ func NewAdminBookingRepository(db *sql.DB) AdminBookingRepository {
 }
 
 func (r *adminBookingRepository) GetAll(companyID int) ([]model.AdminBooking, error) {
+	// Exclude bookings marked as 'deleted' so admin "deletes" are not shown.
 	// Include bookings.tour_name_snapshot so we can show the original tour name.
 	// Also LEFT JOIN payments to fall back to payments.tour_name if both snapshot and tours.name are NULL.
 	query := `
@@ -40,6 +41,7 @@ func (r *adminBookingRepository) GetAll(companyID int) ([]model.AdminBooking, er
 		LEFT JOIN tours t ON b.tour_id = t.id
 		LEFT JOIN payments p ON p.booking_id = b.id
 		WHERE b.company_id = $1
+		  AND COALESCE(b.status, '') != 'deleted'
 		ORDER BY b.created_at DESC
 	`
 
@@ -161,7 +163,9 @@ func (r *adminBookingRepository) Update(id int, status *string, numberOfPeople *
 }
 
 func (r *adminBookingRepository) Delete(id int, companyID int) error {
-	res, err := r.db.Exec(`DELETE FROM bookings WHERE id = $1 AND company_id = $2`, id, companyID)
+	// Soft-delete: mark booking as 'deleted' instead of physically removing the row.
+	// This preserves related payments (no cascade) and keeps history/audit intact.
+	res, err := r.db.Exec(`UPDATE bookings SET status = 'deleted', updated_at = NOW() WHERE id = $1 AND company_id = $2`, id, companyID)
 	if err != nil {
 		return err
 	}

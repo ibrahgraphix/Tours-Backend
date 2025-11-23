@@ -24,7 +24,7 @@ func NewAdminBookingService(repo repository.AdminBookingRepository) AdminBooking
 }
 
 func (s *adminBookingService) GetAll(companyID int) ([]model.AdminBooking, error) {
-	// return bookings scoped to company
+	// return bookings scoped to company; repository excludes deleted bookings
 	return s.repo.GetAll(companyID)
 }
 
@@ -47,9 +47,9 @@ func (s *adminBookingService) Update(id int, status *string, numberOfPeople *int
 		return errors.New("booking not found")
 	}
 
-	// Admin cannot update cancelled bookings
-	if existingBooking.Status == "cancelled" && status != nil {
-		return errors.New("cannot update a cancelled booking")
+	// Admin cannot update cancelled or deleted bookings
+	if (existingBooking.Status == "cancelled" || existingBooking.Status == "deleted") && status != nil {
+		return errors.New("cannot update a cancelled or deleted booking")
 	}
 
 	// Validate status if provided

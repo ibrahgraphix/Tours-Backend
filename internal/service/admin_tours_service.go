@@ -34,7 +34,7 @@ func (s *adminToursService) GetAllTours(companyID int) ([]model.Tour, error) {
 	return s.repo.GetAll(companyID)
 }
 
-// DeleteTour: atomically nullify related bookings' tour_id (so they are preserved),
+// DeleteTour: atomically copy tour snapshot into bookings (if missing), nullify related bookings' tour_id,
 // delete the tour row, then attempt to delete image from Supabase (if present).
 func (s *adminToursService) DeleteTour(id int, companyID int) error {
 	// 0) fetch tour to ensure it exists (and to know image URL)
@@ -46,7 +46,7 @@ func (s *adminToursService) DeleteTour(id int, companyID int) error {
 		return err
 	}
 
-	// 1) Attempt atomic delete with nullify in DB transaction
+	// 1) Attempt atomic delete with snapshot + nullify in DB transaction
 	nullifiedCount, err := s.repo.DeleteWithNullify(id, companyID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

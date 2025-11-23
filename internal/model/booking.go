@@ -6,12 +6,12 @@ import "time"
 type Booking struct {
 	ID                int       `json:"id"`
 	TourID            int       `json:"tour_id"`
-	TourNameSnapshot  string    `json:"tour_name_snapshot,omitempty"` // new snapshot field
+	TourNameSnapshot  string    `json:"tour_name_snapshot,omitempty"` // snapshot field
 	FullName          string    `json:"full_name"`
 	Email             string    `json:"email"`
 	NumberOfPeople    int       `json:"number_of_people"`
 	Status            string    `json:"status"`
-	CompanyID         int       `json:"company_id"` // new: stores which company this booking belongs to
+	CompanyID         int       `json:"company_id"` // stores which company this booking belongs to
 	CreatedAt         time.Time `json:"created_at,omitempty"`
 	UpdatedAt         time.Time `json:"updated_at,omitempty"`
 }

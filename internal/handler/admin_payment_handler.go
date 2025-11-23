@@ -1,3 +1,4 @@
+// paymenthandler.go
 package handler
 
 import (
@@ -21,10 +22,6 @@ func NewAdminPaymentHandler(svc service.AdminPaymentService) *AdminPaymentHandle
 	return &AdminPaymentHandler{Svc: svc}
 }
 
-// GET /api/payments
-// This endpoint is defensive: if service returns an error we log it and
-// return an empty array (200) plus an X-Server-Warning header so the UI
-// can still render partial data without crashing.
 func (h *AdminPaymentHandler) GetAll(c *gin.Context) {
 	companyID, ok := util.GetCompanyIDFromContext(c)
 	if !ok || companyID == 0 {

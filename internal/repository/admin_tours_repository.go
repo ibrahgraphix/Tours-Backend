@@ -16,8 +16,8 @@ type AdminToursRepository interface {
 	// This sets bookings.tour_id = NULL WHERE tour_id = $1
 	NullifyBookingsTourID(tourID int) error
 
-	// NEW: delete tour atomically while nullifying related bookings in the same transaction.
-	// Returns number of bookings nullified, or sql.ErrNoRows if tour not found.
+	// DeleteWithNullify: copy snapshot into bookings (if missing), nullify related bookings' tour_id,
+	// delete the tour in a single transaction. Returns number of bookings nullified, or sql.ErrNoRows if tour not found.
 	DeleteWithNullify(tourID int, companyID int) (int64, error)
 }
 
@@ -94,6 +94,7 @@ func (r *adminToursRepository) NullifyBookingsTourID(tourID int) error {
 
 // DeleteWithNullify performs the following in a single transaction:
 //  - ensure the tour exists (id + company_id)
+//  - set bookings.tour_name_snapshot = tour.name for bookings referencing the tour (if snapshot is null/empty)
 //  - UPDATE bookings SET tour_id = NULL WHERE tour_id = $1
 //  - DELETE FROM tours WHERE id = $1 AND company_id = $2
 // Returns number of bookings nullified. Returns sql.ErrNoRows if tour wasn't found.
@@ -115,7 +116,20 @@ func (r *adminToursRepository) DeleteWithNullify(tourID int, companyID int) (int
 		return 0, sql.ErrNoRows
 	}
 
-	// nullify bookings.tour_id
+	// 1) set snapshot on bookings that reference this tour only if snapshot is empty/null
+	//    This preserves any existing snapshot and fills missing ones.
+	//    Use a subquery to read the tour name once.
+	_, err = tx.Exec(`
+		UPDATE bookings
+		SET tour_name_snapshot = COALESCE(NULLIF(tour_name_snapshot, ''), (SELECT name FROM tours WHERE id = $1))
+		WHERE tour_id = $1
+	`, tourID)
+	if err != nil {
+		tx.Rollback()
+		return 0, err
+	}
+
+	// 2) nullify tour_id on bookings referencing this tour (so bookings remain but no longer reference tours.id)
 	res, err := tx.Exec("UPDATE bookings SET tour_id = NULL WHERE tour_id = $1", tourID)
 	if err != nil {
 		tx.Rollback()
@@ -127,7 +141,7 @@ func (r *adminToursRepository) DeleteWithNullify(tourID int, companyID int) (int
 		return 0, err
 	}
 
-	// delete tour row
+	// 3) delete tour row
 	delRes, err := tx.Exec("DELETE FROM tours WHERE id=$1 AND company_id=$2", tourID, companyID)
 	if err != nil {
 		tx.Rollback()
