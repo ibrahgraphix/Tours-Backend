@@ -46,7 +46,7 @@ func (s *SignUpService) RegisterUser(req model.SignUpRequest) error {
 		Password:     hashedPassword,
 		MobileNumber: req.MobileNumber,
 		Role:         role,
-		// Since verification is removed, mark user verified immediately
+		// Since verification workflow is removed, mark user verified immediately
 		IsVerified:   true,
 		// leave VerificationToken nil
 	}

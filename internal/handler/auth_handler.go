@@ -16,61 +16,47 @@ type AuthHandler struct {
 	SignUpDB *repository.SignUpDBService
 }
 
+// VerifyEmail used to mark user verified via a token.
+// Verification flow has been disabled: this endpoint is now a no-op that
+// returns success (keeps compatibility if clients still call it).
 func (h *AuthHandler) VerifyEmail(c *gin.Context) {
+	// Accept token for compatibility, but do not attempt DB verification.
+	// If you prefer to remove the endpoint entirely, you can delete this method and route.
 	token := c.Query("token")
 	if token == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "token required"})
+		// still return a friendly message for backward compatibility
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verification disabled. You can log in immediately."})
 		return
 	}
 
-	ok, err := h.SignUpDB.VerifyUserByToken(token)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "server error"})
-		return
-	}
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid or expired token"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verified successfully. You can now login."})
+	// Optional: log token server-side if you want to inspect calls (do not expose token to client)
+	// fmt.Printf("VerifyEmail called with token: %s\n", token)
+
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verification disabled. You can log in immediately."})
 }
 
-// VerifyCode accepts JSON { email, code } and marks user verified if matching.
+// VerifyCode accepts JSON { email, code } and previously marked user verified if matching.
+// Since verification is disabled, this endpoint is now a no-op and always returns success
+// (keeps compatibility so clients that post codes won't fail).
 func (h *AuthHandler) VerifyCode(c *gin.Context) {
 	var req struct {
 		Email string `json:"email"`
 		Code  string `json:"code"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "email and code required"})
+		// Return OK to maintain compatibility; client can proceed to login.
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verification disabled. You can log in immediately."})
 		return
 	}
 	if req.Email == "" || req.Code == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "email and code required"})
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verification disabled. You can log in immediately."})
 		return
 	}
 
-	// Look up user by verification token (we store the 6-digit code in verification_token)
-	user, err := h.SignUpDB.GetUserByVerificationToken(req.Code)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "server error"})
-		return
-	}
-	if user == nil || user.Email != req.Email {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid code or email"})
-		return
-	}
+	// Optional: log email/code for audits (avoid printing codes in production logs)
+	// fmt.Printf("VerifyCode called for email=%s code=%s\n", req.Email, req.Code)
 
-	ok, err := h.SignUpDB.VerifyUserByToken(req.Code)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "server error"})
-		return
-	}
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid or expired code"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verified successfully. You can now login."})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Email verification disabled. You can log in immediately."})
 }
 
 // Refresh returns a new access token (and rotates refresh token)

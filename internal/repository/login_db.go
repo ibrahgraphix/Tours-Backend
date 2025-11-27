@@ -33,7 +33,7 @@ func (s *DBService) GetUserByEmail(email string) (*model.User, error) {
 		&user.Role,
 		&companyNull,
 		&user.IsSuperAdmin,
-		&user.IsVerified,
+		&user.IsVerified,        // still scanned for compatibility but ignored in logic
 		&verToken,
 		&refreshToken,
 		&user.CreatedAt,

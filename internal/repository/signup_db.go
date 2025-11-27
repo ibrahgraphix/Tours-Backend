@@ -108,16 +108,6 @@ func (s *SignUpDBService) CreateUser(user model.User) error {
 	return nil
 }
 
-// VerifyUserByToken marks the user verified and clears verification_token
-func (s *SignUpDBService) VerifyUserByToken(token string) (bool, error) {
-	res, err := s.DB.Exec("UPDATE users SET is_verified = TRUE, verification_token = NULL, updated_at = NOW() WHERE verification_token = $1 AND is_verified = FALSE", token)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
-}
-
 // UpdateRefreshToken sets the user's refresh token (store token string or hash)
 func (s *SignUpDBService) UpdateRefreshToken(userID int, refreshToken string) error {
 	_, err := s.DB.Exec("UPDATE users SET refresh_token = $1, updated_at = NOW() WHERE id = $2", refreshToken, userID)
@@ -128,51 +118,6 @@ func (s *SignUpDBService) UpdateRefreshToken(userID int, refreshToken string) er
 func (s *SignUpDBService) ClearRefreshToken(userID int) error {
 	_, err := s.DB.Exec("UPDATE users SET refresh_token = NULL, updated_at = NOW() WHERE id = $1", userID)
 	return err
-}
-
-// GetUserByVerificationToken (optional helper)
-func (s *SignUpDBService) GetUserByVerificationToken(token string) (*model.User, error) {
-	var user model.User
-	var companyNull sql.NullInt64
-	var refreshToken sql.NullString
-	var verToken sql.NullString
-
-	err := s.DB.QueryRow(`SELECT id, first_name, last_name, email, password, mobile_number, role, company_id, is_superadmin, is_verified, verification_token, refresh_token, created_at, updated_at
-	                      FROM users WHERE verification_token = $1 LIMIT 1`, token).Scan(
-		&user.ID,
-		&user.FirstName,
-		&user.LastName,
-		&user.Email,
-		&user.Password,
-		&user.MobileNumber,
-		&user.Role,
-		&companyNull,
-		&user.IsSuperAdmin,
-		&user.IsVerified,
-		&verToken,
-		&refreshToken,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, err
-	}
-	if companyNull.Valid {
-		v := int(companyNull.Int64)
-		user.CompanyID = &v
-	}
-	if verToken.Valid {
-		t := verToken.String
-		user.VerificationToken = &t
-	}
-	if refreshToken.Valid {
-		rt := refreshToken.String
-		user.RefreshToken = &rt
-	}
-	return &user, nil
 }
 
 // GetUserByID returns the user by id (similar to GetUserByEmail but by id)

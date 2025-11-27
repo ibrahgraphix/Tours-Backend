@@ -28,7 +28,7 @@ func (s *LoginService) Login(email, password string) (*model.User, error) {
 	}
 
 	// NOTE: previously we enforced email verification here.
-	// We removed that check so users created without OTP can log in immediately.
+	// That check has been removed so users created without OTP can log in immediately.
 
 	// Verify password using bcrypt
 	if err := util.VerifyPassword(user.Password, password); err != nil {
